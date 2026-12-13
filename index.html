@@ -282,6 +282,15 @@
     background-position:0 4px;
   }
 
+  /* ---------- Week Agenda view ---------- */
+  .week-agenda-col{ cursor:default; }
+  .week-agenda-events{
+    padding:4px 6px 0;display:flex;flex-direction:column;gap:2px;flex-shrink:0;
+  }
+  .week-agenda-events .evt{ font-size:.58rem;padding:1px 3px; }
+  .week-agenda-hours{ padding:3px 4px 0; }
+  .week-agenda-hours .hour-label{ width:30px;font-size:.52rem;padding-right:4px; }
+
   /* ---------- Day view ---------- */
   .day-events-row{
     display:flex;flex-wrap:wrap;gap:5px;align-items:center;
@@ -338,6 +347,26 @@
     padding-left:16px;
     min-width:0;
   }
+
+  /* ---------- Agenda view ---------- */
+  .agenda-events{
+    flex:2.3;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    min-height:0;
+    min-width:0;
+    padding:4px 2px;
+    border-top:1px solid var(--paper-line-strong);
+    border-left:1px solid var(--paper-line-strong);
+    cursor:pointer;
+  }
+  .agenda-events:hover{ background:#F3F1E9; }
+  .agenda-item .evt{
+    white-space:normal;overflow:visible;text-overflow:clip;
+    font-size:.8rem;padding:5px 10px;
+  }
+
   .sidebar-block h4{
     margin:0 0 6px;font-family:'Fraunces',serif;font-weight:600;
     font-size:.72rem;color:var(--accent-dark);text-transform:uppercase;letter-spacing:.6px;
@@ -685,9 +714,17 @@
 
   <div class="seg" id="viewSeg">
     <button data-view="day">Day</button>
+    <button data-view="agenda">Agenda</button>
     <button data-view="week">Week</button>
+    <button data-view="weekagenda">Week Agenda</button>
     <button data-view="month" class="active">Month</button>
     <button data-view="year">Year</button>
+  </div>
+
+  <div id="hourRangeControls" style="display:none;gap:6px;align-items:center;">
+    <select id="hourStartSelect"></select>
+    <span>to</span>
+    <select id="hourEndSelect"></select>
   </div>
 
   <div id="dayControls" style="display:none;gap:8px;align-items:center;">
@@ -718,6 +755,7 @@
   <button class="navbtn" id="todayBtn">Today</button>
 
   <label class="toggle-pill"><input type="checkbox" id="mondayStartToggle"> Monday start</label>
+  <label class="toggle-pill"><input type="checkbox" id="workWeekToggle"> Work week</label>
   <label class="toggle-pill"><input type="checkbox" id="holidaysToggle" checked> Holidays</label>
   <label class="toggle-pill"><input type="checkbox" id="mealsToggle" checked> Meal plan</label>
   <label class="toggle-pill"><input type="checkbox" id="inkSaverToggle"> Ink-saver</label>
@@ -751,7 +789,7 @@
   <a href="https://www.buymeacoffee.com/adambeltz" target="_blank" rel="noopener noreferrer" class="bmc-link">
     <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="28">
   </a>
-  <span class="site-version">v1.3.0</span>
+  <span class="site-version">v1.4.0</span>
 </footer>
 
 <!-- Add/Edit single event modal -->
@@ -930,11 +968,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const SETTINGS_KEY = 'pc_settings_v1';
   const MEMBERS_KEY = 'pc_members_v1';
   const MEALS_KEY = 'pc_meals_v1';
-  const DAY_HOUR_START = 6;  // 6 AM
-  const DAY_HOUR_END = 21;   // 9 PM (row runs 9-10pm)
 
   const today = new Date();
-  const settings = Object.assign({ mondayStart:false, showHolidays:true, showMeals:true, inkSaver:false, rocketbook:false }, loadSettings());
+  const settings = Object.assign({ mondayStart:false, showHolidays:true, showMeals:true, inkSaver:false, rocketbook:false, hourStart:6, hourEnd:21, workWeek:false }, loadSettings());
 
   const state = {
     view: 'month',
@@ -952,6 +988,18 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     let hr = h % 12;
     if(hr === 0) hr = 12;
     return `${hr} ${period}`;
+  }
+
+  // Shared blank hour-row grid (for handwriting a schedule in, same idea as
+  // graph paper — the digital events list sits above it, not inside it)
+  // used by both the Day view and the Week Agenda view, driven by the
+  // shared settings.hourStart/hourEnd range.
+  function hourRowsHtml(){
+    let html = '';
+    for(let h=settings.hourStart; h<=settings.hourEnd; h++){
+      html += `<div class="hour-row"><div class="hour-label">${formatHourLabel(h)}</div><div class="hour-line"></div></div>`;
+    }
+    return html;
   }
 
   // First name -> single initial. "First Last" (or more words) -> first + last initial.
@@ -1079,6 +1127,18 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     d.setDate(d.getDate() - colIndexForJsDay(d.getDay()));
     return d;
   }
+  // Which of the 7 days (as offsets from a week's start date) to actually
+  // show — all of them, or Mon-Fri only when "Work week" hides weekends.
+  // Checked against the real calendar day-of-week, not column position, so
+  // it's correct regardless of whether the week starts Sunday or Monday.
+  function visibleWeekOffsets(weekStart){
+    const offsets = [0,1,2,3,4,5,6];
+    if(!settings.workWeek) return offsets;
+    return offsets.filter(i=>{
+      const dow = addDays(weekStart, i).getDay();
+      return dow !== 0 && dow !== 6;
+    });
+  }
   function addDays(date,n){ const d = new Date(date); d.setDate(d.getDate()+n); return d; }
   function isSameDate(a,y,m,d){ return a.getFullYear()===y && a.getMonth()===m && a.getDate()===d; }
   function fmtDateInput(y,m,d){ return `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
@@ -1127,10 +1187,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const page = document.getElementById('calendarPage');
 
   function render(){
-    setPrintOrientation(state.view==='day' ? 'portrait' : 'landscape');
+    setPrintOrientation((state.view==='day'||state.view==='agenda') ? 'portrait' : 'landscape');
     if(state.view==='day') renderDay();
+    else if(state.view==='agenda') renderAgenda();
     else if(state.view==='month') renderMonth();
     else if(state.view==='week') renderWeek();
+    else if(state.view==='weekagenda') renderWeekAgenda();
     else renderYear();
     syncToolbar();
   }
@@ -1197,11 +1259,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const dateStr = fmtDateInput(y,m,dnum);
     const evts = eventsFor(y,m,dnum);
     const meal = mealFor(dateStr);
-
-    let hoursHtml = '';
-    for(let h=DAY_HOUR_START; h<=DAY_HOUR_END; h++){
-      hoursHtml += `<div class="hour-row"><div class="hour-label">${formatHourLabel(h)}</div><div class="hour-line"></div></div>`;
-    }
+    const hoursHtml = hourRowsHtml();
 
     if(compact){
       return `<div class="page-header">
@@ -1256,19 +1314,69 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     });
   }
 
+  // Daily Agenda: the day view's sidebar (priorities/meals/notes), but the
+  // hourly grid is replaced with a full, untruncated chronological list of
+  // the day's events — more room for a busy day, no blank hour grid to
+  // print when all you want is the list.
+  function agendaContentHtml(date){
+    const y = date.getFullYear(), m = date.getMonth(), dnum = date.getDate();
+    const dateStr = fmtDateInput(y,m,dnum);
+    const evts = eventsFor(y,m,dnum);
+    const meal = mealFor(dateStr);
+    const priorityLines = [1,2,3,4,5].map(()=>`<div class="priority-line"><span class="box"></span><span class="priority-fill"></span></div>`).join('');
+
+    return `<div class="page-header">
+      <div><div class="page-title">${FULL_DOW[date.getDay()]}, ${MONTH_NAMES[m]} ${dnum}</div></div>
+      <div class="page-sub">Agenda view</div>
+    </div>
+    <div class="day-layout">
+      <div class="agenda-events" data-y="${y}" data-m="${m}" data-d="${dnum}">
+        ${evts.length ? evts.map(e=>`<div class="agenda-item">${evtChip(e)}</div>`).join('') : '<span class="day-events-empty">Click to add an event for this day…</span>'}
+      </div>
+      <div class="day-sidebar">
+        <div class="sidebar-block">
+          <h4>Top Priorities</h4>
+          ${priorityLines}
+        </div>
+        ${settings.showMeals ? `<div class="sidebar-block">
+          <h4>Meals</h4>
+          <div class="meal-row" data-meal="${dateStr}">🍽 ${meal ? escapeHtml(meal) : '<span class="meal-placeholder">Add dinner…</span>'}</div>
+        </div>` : ''}
+        <div class="sidebar-block notes-block">
+          <h4>Notes</h4>
+          <div class="notes-fill"></div>
+        </div>
+      </div>
+    </div>
+    ${footerHtml()}${rocketbookMarksHtml()}`;
+  }
+
+  function renderAgenda(){
+    const d = state.dayDate;
+    page.innerHTML = agendaContentHtml(d);
+    attachCellHandlers();
+    page.querySelectorAll('.meal-row').forEach(el=>{
+      el.addEventListener('click', (e)=>{
+        e.stopPropagation();
+        openMealModal(el.dataset.meal);
+      });
+    });
+  }
+
   function renderWeek(){
     const ws = state.weekStart;
     const we = addDays(ws,6);
     const label = `${MONTH_NAMES[ws.getMonth()]} ${ws.getDate()}${ws.getFullYear()!==we.getFullYear()?', '+ws.getFullYear():''} – ${ws.getMonth()!==we.getMonth()?MONTH_NAMES[we.getMonth()]+' ':''}${we.getDate()}, ${we.getFullYear()}`;
     const labels = dowLabels();
+    const offsets = visibleWeekOffsets(ws);
 
     let html = `<div class="page-header">
       <div><div class="page-title">Week of ${MONTH_NAMES[ws.getMonth()]} ${ws.getDate()}</div></div>
-      <div class="page-sub">${label}</div>
+      <div class="page-sub">${label}${settings.workWeek ? ' · Work week' : ''}</div>
     </div>
-    <div class="week-grid">`;
+    <div class="week-grid" style="grid-template-columns:repeat(${offsets.length},1fr);">`;
 
-    for(let i=0;i<7;i++){
+    for(const i of offsets){
       const d = addDays(ws,i);
       const y=d.getFullYear(), m=d.getMonth(), dnum=d.getDate();
       const isToday = isSameDate(today,y,m,dnum);
@@ -1297,6 +1405,45 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         openMealModal(el.dataset.meal);
       });
     });
+  }
+
+  // Week Agenda: like Week view, but each day column gets a real hour-row
+  // grid (same blank, handwritable grid as the Day view, same shared
+  // hourStart/hourEnd range) instead of just event chips + meal row.
+  function renderWeekAgenda(){
+    const ws = state.weekStart;
+    const we = addDays(ws,6);
+    const label = `${MONTH_NAMES[ws.getMonth()]} ${ws.getDate()}${ws.getFullYear()!==we.getFullYear()?', '+ws.getFullYear():''} – ${ws.getMonth()!==we.getMonth()?MONTH_NAMES[we.getMonth()]+' ':''}${we.getDate()}, ${we.getFullYear()}`;
+    const labels = dowLabels();
+    const offsets = visibleWeekOffsets(ws);
+    const hoursHtml = hourRowsHtml();
+
+    let html = `<div class="page-header">
+      <div><div class="page-title">Week Agenda of ${MONTH_NAMES[ws.getMonth()]} ${ws.getDate()}</div></div>
+      <div class="page-sub">${label}${settings.workWeek ? ' · Work week' : ''}</div>
+    </div>
+    <div class="week-grid week-agenda-grid" style="grid-template-columns:repeat(${offsets.length},1fr);">`;
+
+    for(const i of offsets){
+      const d = addDays(ws,i);
+      const y=d.getFullYear(), m=d.getMonth(), dnum=d.getDate();
+      const isToday = isSameDate(today,y,m,dnum);
+      const evts = eventsFor(y,m,dnum);
+      html += `<div class="week-col week-agenda-col ${isToday?'today':''}" data-y="${y}" data-m="${m}" data-d="${dnum}">
+        <div class="week-col-head">
+          <div class="dname">${labels[i]}</div>
+          <div class="dnum">${dnum}</div>
+        </div>
+        <div class="week-agenda-events">
+          ${evts.map(evtChip).join('')}
+        </div>
+        <div class="day-hours week-agenda-hours">${hoursHtml}</div>
+      </div>`;
+    }
+    html += `</div>
+    ${footerHtml()}${rocketbookMarksHtml()}`;
+    page.innerHTML = html;
+    attachCellHandlers();
   }
 
   function renderYear(){
@@ -1365,22 +1512,35 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   populateYearOptions(yearSelect);
   populateYearOptions(yearOnlySelect);
 
+  function populateHourOptions(sel){
+    sel.innerHTML='';
+    for(let h=0; h<24; h++){
+      const o=document.createElement('option'); o.value=h; o.textContent=formatHourLabel(h); sel.appendChild(o);
+    }
+  }
+  populateHourOptions(document.getElementById('hourStartSelect'));
+  populateHourOptions(document.getElementById('hourEndSelect'));
+
   function syncToolbar(){
     document.querySelectorAll('#viewSeg button').forEach(b=>b.classList.toggle('active', b.dataset.view===state.view));
-    document.getElementById('dayControls').style.display = state.view==='day' ? 'flex':'none';
+    document.getElementById('dayControls').style.display = (state.view==='day'||state.view==='agenda') ? 'flex':'none';
     document.getElementById('monthYearControls').style.display = state.view==='month' ? 'flex':'none';
-    document.getElementById('weekControls').style.display = state.view==='week' ? 'flex':'none';
+    document.getElementById('weekControls').style.display = (state.view==='week'||state.view==='weekagenda') ? 'flex':'none';
     document.getElementById('yearOnlyControls').style.display = state.view==='year' ? 'flex':'none';
+    document.getElementById('hourRangeControls').style.display = (state.view==='day'||state.view==='weekagenda') ? 'flex':'none';
     monthSelect.value = state.month;
     yearSelect.value = state.year;
     yearOnlySelect.value = state.yearOnly;
     document.getElementById('dayDateInput').value = fmtDateInput(state.dayDate.getFullYear(), state.dayDate.getMonth(), state.dayDate.getDate());
     document.getElementById('weekDateInput').value = fmtDateInput(state.weekStart.getFullYear(), state.weekStart.getMonth(), state.weekStart.getDate());
     document.getElementById('mondayStartToggle').checked = settings.mondayStart;
+    document.getElementById('workWeekToggle').checked = settings.workWeek;
     document.getElementById('holidaysToggle').checked = settings.showHolidays;
     document.getElementById('mealsToggle').checked = settings.showMeals;
     document.getElementById('inkSaverToggle').checked = settings.inkSaver;
     document.getElementById('rocketbookToggle').checked = settings.rocketbook;
+    document.getElementById('hourStartSelect').value = settings.hourStart;
+    document.getElementById('hourEndSelect').value = settings.hourEnd;
   }
 
   document.getElementById('viewSeg').addEventListener('click', e=>{
@@ -1420,12 +1580,22 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   });
   document.getElementById('printBtn').addEventListener('click', ()=>{
     if(state.view === 'day') openDayPrintModal();
+    else if(state.view === 'agenda') { setPrintOrientation('portrait'); window.print(); }
     else { setPrintOrientation('landscape'); window.print(); }
   });
   document.getElementById('mondayStartToggle').addEventListener('change', (e)=>{
     settings.mondayStart = e.target.checked; saveSettings();
     state.weekStart = startOfWeek(state.weekStart);
     render();
+  });
+  document.getElementById('workWeekToggle').addEventListener('change', (e)=>{
+    settings.workWeek = e.target.checked; saveSettings(); render();
+  });
+  document.getElementById('hourStartSelect').addEventListener('change', (e)=>{
+    settings.hourStart = Math.min(parseInt(e.target.value,10), settings.hourEnd); saveSettings(); render();
+  });
+  document.getElementById('hourEndSelect').addEventListener('change', (e)=>{
+    settings.hourEnd = Math.max(parseInt(e.target.value,10), settings.hourStart); saveSettings(); render();
   });
   document.getElementById('holidaysToggle').addEventListener('change', (e)=>{
     settings.showHolidays = e.target.checked; saveSettings(); render();
