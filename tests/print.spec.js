@@ -45,7 +45,7 @@ async function gotoView(page, view) {
   await page.emulateMedia({ media: 'screen' });
   await page.goto(APP_URL);
   await page.click(`button[data-view="${view}"]`);
-  await page.setViewportSize(view === 'day' ? PORTRAIT_PAGE_PX : LANDSCAPE_PAGE_PX);
+  await page.setViewportSize((view === 'day' || view === 'agenda') ? PORTRAIT_PAGE_PX : LANDSCAPE_PAGE_PX);
   await page.emulateMedia({ media: 'print' });
 }
 
@@ -58,7 +58,7 @@ function firstPageMediaBox(pdfBytes) {
   return { width: x1 - x0, height: y1 - y0 };
 }
 
-const VIEWS = ['day', 'week', 'month', 'year'];
+const VIEWS = ['day', 'agenda', 'week', 'weekagenda', 'month', 'year'];
 
 for (const view of VIEWS) {
   test.describe(`${view} view — print output`, () => {
@@ -329,5 +329,80 @@ test.describe('Rocketbook format toggle', () => {
     }));
     expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
     expect(overflow.scrollHeight).toBeLessThanOrEqual(overflow.clientHeight + 1);
+  });
+});
+
+test.describe('Agenda view', () => {
+  test('replaces the hour grid with a full event list, no hour rows', async ({ page }) => {
+    await gotoView(page, 'agenda');
+    await expect(page.locator('.agenda-events')).toBeVisible();
+    await expect(page.locator('.hour-row')).toHaveCount(0);
+  });
+
+  test('prints as exactly one portrait page', async ({ page }) => {
+    await gotoView(page, 'agenda');
+    const bytes = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+    const pages = (bytes.toString('latin1').match(/\/Type\s*\/Page(?![A-Za-z])/g) || []).length;
+    const box = firstPageMediaBox(bytes);
+    expect(pages).toBe(1);
+    expect(box.height).toBeGreaterThan(box.width);
+  });
+});
+
+test.describe('Week Agenda view', () => {
+  test('prints as exactly one landscape page', async ({ page }) => {
+    await gotoView(page, 'weekagenda');
+    const bytes = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+    const pages = (bytes.toString('latin1').match(/\/Type\s*\/Page(?![A-Za-z])/g) || []).length;
+    const box = firstPageMediaBox(bytes);
+    expect(pages).toBe(1);
+    expect(box.width).toBeGreaterThan(box.height);
+  });
+});
+
+test.describe('Work week toggle', () => {
+  test('drops Week and Week Agenda to 5 columns, Mon-Fri, regardless of week-start setting', async ({ page }) => {
+    await gotoView(page, 'week');
+    await expect(page.locator('.week-col')).toHaveCount(7);
+
+    await page.emulateMedia({ media: 'screen' });
+    await page.click('#workWeekToggle');
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('.week-col')).toHaveCount(5);
+    const names = await page.locator('.week-col-head .dname').allTextContents();
+    expect(names.map(n => n.toLowerCase())).toEqual(['mon', 'tue', 'wed', 'thu', 'fri']);
+
+    // Also applies to Week Agenda, and holds with Sunday-start week order too
+    // (weekend is filtered by actual day-of-week, not column position).
+    await page.emulateMedia({ media: 'screen' });
+    await page.click('button[data-view="weekagenda"]');
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('.week-agenda-col')).toHaveCount(5);
+
+    await page.emulateMedia({ media: 'screen' });
+    await page.click('#mondayStartToggle'); // now Monday-start (default is Sunday-start)
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('.week-agenda-col')).toHaveCount(5);
+    const namesMondayStart = await page.locator('.week-col-head .dname').allTextContents();
+    expect(namesMondayStart.map(n => n.toLowerCase()).sort()).toEqual(['fri', 'mon', 'thu', 'tue', 'wed']);
+  });
+});
+
+test.describe('Shared hour range setting', () => {
+  test('changing start/end hour updates both Day and Week Agenda', async ({ page }) => {
+    await gotoView(page, 'day');
+    await page.emulateMedia({ media: 'screen' });
+    await page.selectOption('#hourStartSelect', '8');
+    await page.selectOption('#hourEndSelect', '17');
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('.hour-row')).toHaveCount(10); // 8am..5pm inclusive
+    await expect(page.locator('.hour-label').first()).toHaveText('8 AM');
+    await expect(page.locator('.hour-label').last()).toHaveText('5 PM');
+
+    await page.emulateMedia({ media: 'screen' });
+    await page.click('button[data-view="weekagenda"]');
+    await page.emulateMedia({ media: 'print' });
+    const rowsInFirstCol = await page.locator('.week-agenda-col').first().locator('.hour-row').count();
+    expect(rowsInFirstCol).toBe(10);
   });
 });
