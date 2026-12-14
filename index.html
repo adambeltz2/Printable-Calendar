@@ -793,7 +793,7 @@
   <a href="https://www.buymeacoffee.com/adambeltz" target="_blank" rel="noopener noreferrer" class="bmc-link">
     <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="28">
   </a>
-  <span class="site-version">v1.4.1</span>
+  <span class="site-version">v1.5.0</span>
 </footer>
 
 <!-- Add/Edit single event modal -->
@@ -1293,14 +1293,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           <h4>Top Priorities</h4>
           ${priorityLines}
         </div>
-        ${settings.showMeals ? `<div class="sidebar-block">
-          <h4>Meals</h4>
-          <div class="meal-row" data-meal="${dateStr}">🍽 ${meal ? escapeHtml(meal) : '<span class="meal-placeholder">Add dinner…</span>'}</div>
-        </div>` : ''}
-        <div class="sidebar-block notes-block">
-          <h4>Notes</h4>
-          <div class="notes-fill"></div>
-        </div>
       </div>
     </div>
     ${footerHtml()}${rocketbookMarksHtml()}`;
@@ -1310,18 +1302,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const d = state.dayDate;
     page.innerHTML = dayContentHtml(d, {compact:false});
     attachCellHandlers();
-    page.querySelectorAll('.meal-row').forEach(el=>{
-      el.addEventListener('click', (e)=>{
-        e.stopPropagation();
-        openMealModal(el.dataset.meal);
-      });
-    });
   }
 
-  // Daily Agenda: the day view's sidebar (priorities/meals/notes), but the
-  // hourly grid is replaced with a full, untruncated chronological list of
-  // the day's events — more room for a busy day, no blank hour grid to
-  // print when all you want is the list.
+  // Agenda: the full daily-planner page — Day view's hour grid plus
+  // numbered Top 3 Priorities, a Dinner/Don't Forget quick-reference row,
+  // and a Gratitude block alongside Notes. Day view stays the lean, quick
+  // option (just the grid + simple priorities).
   function agendaContentHtml(date){
     const y = date.getFullYear(), m = date.getMonth(), dnum = date.getDate();
     const dateStr = fmtDateInput(y,m,dnum);
