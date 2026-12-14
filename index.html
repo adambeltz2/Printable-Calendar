@@ -349,22 +349,26 @@
   }
 
   /* ---------- Agenda view ---------- */
-  .agenda-events{
-    flex:2.3;
-    display:flex;
-    flex-direction:column;
-    gap:6px;
-    min-height:0;
-    min-width:0;
-    padding:4px 2px;
-    border-top:1px solid var(--paper-line-strong);
-    border-left:1px solid var(--paper-line-strong);
-    cursor:pointer;
+  .agenda-quick-row{
+    display:flex;gap:10px;margin:2px 0 8px;flex-wrap:wrap;
   }
-  .agenda-events:hover{ background:#F3F1E9; }
-  .agenda-item .evt{
-    white-space:normal;overflow:visible;text-overflow:clip;
-    font-size:.8rem;padding:5px 10px;
+  .quick-box{
+    flex:1;min-width:0;
+    border:1px solid var(--paper-line-strong);border-radius:5px;
+    padding:6px 10px 8px;
+  }
+  .quick-box h4{
+    margin:0 0 5px;font-family:'Fraunces',serif;font-weight:600;
+    font-size:.68rem;color:var(--accent-dark);text-transform:uppercase;letter-spacing:.5px;
+  }
+  .quick-box .meal-row{ border-top:none;margin:0;padding-top:0; }
+  .quick-fill{
+    min-height:34px;
+    background-image:repeating-linear-gradient(to bottom, transparent, transparent 15px, var(--paper-line) 15px, var(--paper-line) 16px);
+  }
+  .priority-num{
+    font-family:'Fraunces',serif;font-weight:600;font-size:.72rem;
+    color:var(--ink-soft);flex-shrink:0;width:13px;
   }
 
   .sidebar-block h4{
@@ -789,7 +793,7 @@
   <a href="https://www.buymeacoffee.com/adambeltz" target="_blank" rel="noopener noreferrer" class="bmc-link">
     <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="28">
   </a>
-  <span class="site-version">v1.4.0</span>
+  <span class="site-version">v1.4.1</span>
 </footer>
 
 <!-- Add/Edit single event modal -->
@@ -1323,28 +1327,40 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const dateStr = fmtDateInput(y,m,dnum);
     const evts = eventsFor(y,m,dnum);
     const meal = mealFor(dateStr);
-    const priorityLines = [1,2,3,4,5].map(()=>`<div class="priority-line"><span class="box"></span><span class="priority-fill"></span></div>`).join('');
+    const topThree = [1,2,3].map(n=>`<div class="priority-line"><span class="priority-num">${n}.</span><span class="box"></span><span class="priority-fill"></span></div>`).join('');
+    const gratitude = [1,2,3].map(n=>`<div class="priority-line"><span class="priority-num">${n}.</span><span class="priority-fill"></span></div>`).join('');
 
     return `<div class="page-header">
       <div><div class="page-title">${FULL_DOW[date.getDay()]}, ${MONTH_NAMES[m]} ${dnum}</div></div>
       <div class="page-sub">Agenda view</div>
     </div>
-    <div class="day-layout">
-      <div class="agenda-events" data-y="${y}" data-m="${m}" data-d="${dnum}">
-        ${evts.length ? evts.map(e=>`<div class="agenda-item">${evtChip(e)}</div>`).join('') : '<span class="day-events-empty">Click to add an event for this day…</span>'}
+    <div class="day-events-row" data-y="${y}" data-m="${m}" data-d="${dnum}">
+      ${evts.length ? evts.map(evtChip).join('') : '<span class="day-events-empty">Click to add an event for this day…</span>'}
+    </div>
+    <div class="agenda-quick-row">
+      <div class="quick-box">
+        <h4>Top 3 Priorities</h4>
+        ${topThree}
       </div>
+      ${settings.showMeals ? `<div class="quick-box">
+        <h4>Dinner</h4>
+        <div class="meal-row" data-meal="${dateStr}">🍽 ${meal ? escapeHtml(meal) : '<span class="meal-placeholder">Add dinner…</span>'}</div>
+      </div>` : ''}
+      <div class="quick-box">
+        <h4>Don't Forget</h4>
+        <div class="quick-fill"></div>
+      </div>
+    </div>
+    <div class="day-layout">
+      <div class="day-hours">${hourRowsHtml()}</div>
       <div class="day-sidebar">
-        <div class="sidebar-block">
-          <h4>Top Priorities</h4>
-          ${priorityLines}
-        </div>
-        ${settings.showMeals ? `<div class="sidebar-block">
-          <h4>Meals</h4>
-          <div class="meal-row" data-meal="${dateStr}">🍽 ${meal ? escapeHtml(meal) : '<span class="meal-placeholder">Add dinner…</span>'}</div>
-        </div>` : ''}
         <div class="sidebar-block notes-block">
           <h4>Notes</h4>
           <div class="notes-fill"></div>
+        </div>
+        <div class="sidebar-block">
+          <h4>Gratitude</h4>
+          ${gratitude}
         </div>
       </div>
     </div>

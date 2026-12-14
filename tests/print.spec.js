@@ -333,10 +333,14 @@ test.describe('Rocketbook format toggle', () => {
 });
 
 test.describe('Agenda view', () => {
-  test('replaces the hour grid with a full event list, no hour rows', async ({ page }) => {
+  test('is a full daily planner: events, top 3, dinner/don\'t-forget, hour grid, notes, gratitude', async ({ page }) => {
     await gotoView(page, 'agenda');
-    await expect(page.locator('.agenda-events')).toBeVisible();
-    await expect(page.locator('.hour-row')).toHaveCount(0);
+    await expect(page.locator('.day-events-row')).toBeVisible();
+    await expect(page.locator('.quick-box')).toHaveCount(3); // Top 3 Priorities, Dinner, Don't Forget
+    await expect(page.locator('.quick-box:nth-child(1) .priority-line')).toHaveCount(3);
+    await expect(page.locator('.hour-row').first()).toBeVisible();
+    await expect(page.locator('.notes-fill')).toBeVisible();
+    await expect(page.locator('.sidebar-block:nth-of-type(2) .priority-line')).toHaveCount(3); // Gratitude
   });
 
   test('prints as exactly one portrait page', async ({ page }) => {
